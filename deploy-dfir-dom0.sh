@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ==============================================================================
+# Qubes OS dom0 Deployment Helper for DFIR Template & Case AppVMs
+# ==============================================================================
+# Usage:
+#   ./deploy-dfir-dom0.sh --prepare
+#   ./deploy-dfir-dom0.sh --finalize
+#   ./deploy-dfir-dom0.sh --new-case <case-name> [private-gb]
+# ==============================================================================
+
+BASE_TPL="fedora-45-gnome"
+DFIR_TPL="tpl-dfir"
+RE_DVM="dvm-rev-eng"
+ROOT_SIZE="40G"
+DEFAULT_CASE_PRIVATE_GB="100"
+
+if [ "$(hostname)" != "dom0" ]; then
+    echo "[!] Error: This script must be executed in dom0."
+    exit 1
+fi
+
+usage() {
+    echo "Usage:"
+    echo "  $0 --prepare                         Clone ${BASE_TPL} -> ${DFIR_TPL}, extend root to ${ROOT_SIZE}, and start VM"
+    echo "  $0 --finalize                        Sync appmenus and configure default shortcuts for ${DFIR_TPL}"
+    echo "  $0 --new-case <case-name> [size-gb]  Create isolated orange Case AppVM (default private: ${DEFAULT_CASE_PRIVATE_GB}G)"
+    exit 1
+}
+
+[ $# -lt 1 ] && usage
+
+case "$1" in
+    --prepare)
+        [ $# -ne 1 ] && usage
+
+        echo "[1/3] Checking base template '${BASE_TPL}'..."
+        if ! qvm-check "$BASE_TPL" >/dev/null 2>&1; then
+            echo "[!] Base template '${BASE_TPL}' not found."
+            echo "    Install it first with: sudo qubes-dom0-update qubes-template-${BASE_TPL}"
+            exit 1
+        fi
+
+        if qvm-check "$DFIR_TPL" >/dev/null 2>&1; then
+            echo "[!] Template '${DFIR_TPL}' already exists. Remove or rename it first."
+            exit 1
+        fi
+
+        echo "[2/3] Cloning '${BASE_TPL}' to '${DFIR_TPL}' and extending root volume to ${ROOT_SIZE}..."
+        qvm-clone "$BASE_TPL" "$DFIR_TPL"
+        qvm-volume extend "${DFIR_TPL}:root" "$ROOT_SIZE"
+        qvm-prefs "$DFIR_TPL" label black
+        qvm-prefs "$DFIR_TPL" memory 2048
+        qvm-prefs "$DFIR_TPL" maxmem 4096
+
+        echo "[3/3] Starting '${DFIR_TPL}'..."
+        qvm-start "$DFIR_TPL"
+
+        echo ""
+        echo "[+] Preparation complete!"
+        echo "    Next steps:"
+        echo "    1. Copy 'build-qubes-dfir-template.sh' & 'audit-dfir-inventory.sh' into '${DFIR_TPL}'"
+        echo "    2. Inside '${DFIR_TPL}', run: sudo ./build-qubes-dfir-template.sh"
+        echo "    3. Verify with: ./audit-dfir-inventory.sh && qvm-copy dfir-template-inventory.md"
+        echo "    4. Shut down '${DFIR_TPL}' (sudo poweroff)"
+        echo "    5. Run '$0 --finalize' in dom0"
+        ;;
+
+    --finalize)
+        [ $# -ne 1 ] && usage
+
+        echo "[1/3] Verifying '${DFIR_TPL}' is shut down..."
+        if qvm-check --running "$DFIR_TPL" >/dev/null 2>&1; then
+            echo "[*] Shutting down '${DFIR_TPL}'..."
+            qvm-shutdown --wait "$DFIR_TPL"
+        fi
+
+        echo "[2/3] Syncing Qubes Application Menus for '${DFIR_TPL}'..."
+        qvm-sync-appmenus "$DFIR_TPL"
+
+        echo "[3/3] Setting default Qubes App Menu whitelist for '${DFIR_TPL}'..."
+        qvm-appmenus --set-default-whitelist - "$DFIR_TPL" << 'MENUS_EOF' || true
+org.gnome.Ptyxis.desktop
+org.gnome.Terminal.desktop
+org.gnome.Nautilus.desktop
+autopsy.desktop
+cyberchef.desktop
+org.wireshark.Wireshark.desktop
+imhex.desktop
+sqlitebrowser.desktop
+MENUS_EOF
+
+        echo ""
+        echo "[+] Finalization complete!"
+        echo "    Create a new isolated case qube anytime with:"
+        echo "    $0 --new-case case-01 150"
+        ;;
+
+    --new-case)
+        [ $# -lt 2 ] || [ $# -gt 3 ] && usage
+        CASE_NAME="$2"
+        PRIVATE_GB="${3:-$DEFAULT_CASE_PRIVATE_GB}"
+
+        if ! [[ "$PRIVATE_GB" =~ ^[0-9]+$ ]] || [ "$PRIVATE_GB" -lt 10 ]; then
+            echo "[!] Error: Private volume size must be an integer >= 10 (in GB)."
+            exit 1
+        fi
+
+        if ! qvm-check "$DFIR_TPL" >/dev/null 2>&1; then
+            echo "[!] Template '${DFIR_TPL}' does not exist. Run --prepare and build it first."
+            exit 1
+        fi
+
+        if qvm-check "$CASE_NAME" >/dev/null 2>&1; then
+            echo "[!] Case AppVM '${CASE_NAME}' already exists."
+            exit 1
+        fi
+
+        echo "[1/4] Creating isolated orange Case AppVM '${CASE_NAME}' from '${DFIR_TPL}'..."
+        qvm-create --template "$DFIR_TPL" --label orange --class AppVM "$CASE_NAME"
+
+        echo "[2/4] Enforcing strict offline isolation & memory sizing (4096 MB / 8192 MB)..."
+        qvm-prefs "$CASE_NAME" netvm ""
+        qvm-prefs "$CASE_NAME" memory 4096
+        qvm-prefs "$CASE_NAME" maxmem 8192
+
+        echo "[3/4] Expanding '${CASE_NAME}:private' volume to ${PRIVATE_GB}G..."
+        qvm-volume extend "${CASE_NAME}:private" "${PRIVATE_GB}G"
+
+        echo "[4/4] Linking DisposableVM handoff (${RE_DVM})..."
+        if qvm-check "$RE_DVM" >/dev/null 2>&1; then
+            qvm-prefs "$CASE_NAME" default_dispvm "$RE_DVM"
+            echo " -> Linked default_dispvm to '${RE_DVM}' for suspicious binary handoff."
+        else
+            echo " -> [Note] '${RE_DVM}' not found; skipping default_dispvm link."
+        fi
+
+        echo ""
+        echo "[+] Case AppVM '${CASE_NAME}' is ready!"
+        echo "    Attach evidence read-only from dom0 using:"
+        echo "    qvm-block attach --ro ${CASE_NAME} sys-usb:<device>"
+        ;;
+
+    *)
+        usage
+        ;;
+esac
+DOM0_EOF
