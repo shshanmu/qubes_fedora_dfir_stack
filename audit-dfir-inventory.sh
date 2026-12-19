@@ -161,5 +161,11 @@ $(printf "%s\n" "${SECURITY_ROWS[@]}")
 $(printf "%s\n" "${INVENTORY_ROWS[@]}")
 REPORT_EOF
 
+analyzeMFT.py -h
+echo $?
+
+rip.pl -h
+echo $?
+
 echo -e "\n[+] Audit complete: $PASS passed, $FAIL failed."
 echo "[+] Full software inventory saved to ./$REPORT"
