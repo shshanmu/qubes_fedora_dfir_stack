@@ -1,2 +1,2 @@
-# qubes_fedora_dfir_stack
-DFIR stack analog to SIFT workstation.
+# qubes_fedora_difr_stack
+DIFR stack analog to SIFT workstation.
