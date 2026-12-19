@@ -1,8 +1,10 @@
-#!/usr/bin/env bash
-set -euo pipefail
-
 # ==============================================================================
 # Qubes OS Fedora 45 GNOME DFIR Template Master Build Script (tpl-dfir)
+# ==============================================================================
+# Note on Qubes OS Filesystem Layout:
+#   /usr and /opt reside on root.img (persistent & inherited by all AppVMs).
+#   /usr/local symlinks to /rw/usrlocal (private to TemplateVM, 2G limit).
+#   Therefore, all custom builds and wrappers install into /usr and /opt.
 # ==============================================================================
 
 # 1. Route all network traffic through the Qubes Template UpdateProxy
@@ -119,33 +121,16 @@ done
 echo "============================================================"
 echo "[3/11] Enforcing Three-Tier Software Write-Blocking & Mounts"
 echo "============================================================"
-# Tier 1: Lock GNOME dconf media automounting to false
 mkdir -p /etc/dconf/profile /etc/dconf/db/local.d/locks
-cat << 'DCONF_PROF' > /etc/dconf/profile/user
-user-db:user
-system-db:local
-DCONF_PROF
-
-cat << 'DCONF_DB' > /etc/dconf/db/local.d/00-forensic-no-automount
-[org/gnome/desktop/media-handling]
-automount=false
-automount-open=false
-autorun-never=true
-DCONF_DB
-
-cat << 'DCONF_LOCK' > /etc/dconf/db/local.d/locks/forensic
-/org/gnome/desktop/media-handling/automount
-/org/gnome/desktop/media-handling/automount-open
-/org/gnome/desktop/media-handling/autorun-never
-DCONF_LOCK
+printf 'user-db:user\nsystem-db:local\n' > /etc/dconf/profile/user
+printf '[org/gnome/desktop/media-handling]\nautomount=false\nautomount-open=false\nautorun-never=true\n' > /etc/dconf/db/local.d/00-forensic-no-automount
+printf '/org/gnome/desktop/media-handling/automount\n/org/gnome/desktop/media-handling/automount-open\n/org/gnome/desktop/media-handling/autorun-never\n' > /etc/dconf/db/local.d/locks/forensic
 dconf update
 
-# Tier 2: Kernel-level block device read-only udev rule for attached evidence disks
 cat << 'UDEV_EOF' > /etc/udev/rules.d/99-qubes-forensic-ro.rules
 SUBSYSTEM=="block", KERNEL=="xvd[e-z]*|sd[a-z]*", ATTR{ro}="1", RUN+="/usr/sbin/blockdev --setro /dev/%k"
 UDEV_EOF
 
-# Tier 3: Standard read-only forensic mount hierarchy
 cat << 'TMPFILES_EOF' > /etc/tmpfiles.d/dfir-mounts.conf
 d /mnt/raw 0755 root root -
 d /mnt/ewf 0755 root root -
@@ -178,25 +163,24 @@ dnf install -y --skip-unavailable \
     java-latest-openjdk java-latest-openjdk-devel \
     python3 python3-pip python3-devel
 
-# Install .NET SDK/Runtime (supports Fedora 45's .NET 10/9/8)
 for pkg in dotnet-sdk-10.0 dotnet-sdk-9.0 dotnet-sdk-8.0; do
     dnf install -y "$pkg" && break || true
 done
 
 echo "============================================================"
-echo "[5/11] Compiling Bulk Extractor from Source (GCC 16 Compatible)"
+echo "[5/11] Compiling Bulk Extractor into /usr (GCC 16 Compatible)"
 echo "============================================================"
 rm -rf /var/tmp/bulk_extractor
 git clone --recursive "https://${GH_HOST}/simsong/bulk_extractor.git" /var/tmp/bulk_extractor
 cd /var/tmp/bulk_extractor
 ./bootstrap.sh
-./configure --prefix=/usr/local --enable-libewf=no CXXFLAGS="-O2 -g -Wno-error=deprecated-declarations"
+./configure --prefix=/usr --enable-libewf=no CXXFLAGS="-O2 -g -Wno-error=deprecated-declarations"
 make -j"$(nproc)"
 make install
 cd / && rm -rf /var/tmp/bulk_extractor
 
 echo "============================================================"
-echo "[6/11] Compiling libyal Suites (bde, fvde, vshadow, evtx, lnk, scca)"
+echo "[6/11] Compiling libyal Suites into /usr"
 echo "============================================================"
 LIBYAL_REPOS=(
     "libbde"
@@ -214,7 +198,7 @@ for repo in "${LIBYAL_REPOS[@]}"; do
     cd "/var/tmp/${repo}-src"
     ./synclibs.sh
     ./autogen.sh
-    ./configure --prefix=/usr/local --enable-wide-character-type
+    ./configure --prefix=/usr --enable-wide-character-type
     make -j"$(nproc)"
     make install
     cd /
@@ -243,47 +227,43 @@ uv pip install --python "${DFIR_VENV}/bin/python" --upgrade \
 
 chmod -R a+rX /opt/uv-tools /opt/uv-python
 
-# Symlink standard Python DFIR CLI tools
+# Symlink standard Python DFIR CLI tools into /usr/bin
 for bin in vol target-query rdump olevba capa floss; do
     if [ -f "${DFIR_VENV}/bin/${bin}" ]; then
-        ln -sf "${DFIR_VENV}/bin/${bin}" "/usr/local/bin/${bin}"
+        ln -sf "${DFIR_VENV}/bin/${bin}" "/usr/bin/${bin}"
     fi
 done
 
-# Symlink Plaso entrypoints (supports both .py and non-.py naming)
+# Symlink Plaso entrypoints into /usr/bin
 for pair in "log2timeline:log2timeline.py" "psort:psort.py" "pinfo:pinfo.py" "image_export:image_export.py"; do
     src="${pair%%:*}"
     dst="${pair##*:}"
     found=$(find "${DFIR_VENV}/bin" -maxdepth 1 -type f \( -iname "${src}" -o -iname "${dst}" \) | head -n 1 || true)
     if [ -n "$found" ]; then
-        ln -sf "$found" "/usr/local/bin/${dst}"
-        ln -sf "$found" "/usr/local/bin/${src}"
+        ln -sf "$found" "/usr/bin/${dst}"
+        ln -sf "$found" "/usr/bin/${src}"
     fi
 done
 
-# Symlink all Regipy entrypoints & alias regipy-parse
+# Symlink Regipy entrypoints into /usr/bin & alias regipy-parse
 for b in "${DFIR_VENV}"/bin/regipy-*; do
-    [ -f "$b" ] && ln -sf "$b" "/usr/local/bin/$(basename "$b")"
+    [ -f "$b" ] && ln -sf "$b" "/usr/bin/$(basename "$b")"
 done
 if [ -f "${DFIR_VENV}/bin/regipy-plugins-run" ]; then
-    ln -sf "${DFIR_VENV}/bin/regipy-plugins-run" /usr/local/bin/regipy-parse
+    ln -sf "${DFIR_VENV}/bin/regipy-plugins-run" /usr/bin/regipy-parse
 fi
 
-# Wrap analyzeMFT.py to avoid circular import when /bin is on sys.path
-cat << 'AMFT_WRAP' > /usr/local/bin/analyzeMFT.py
-#!/usr/bin/env bash
-exec /opt/uv-tools/dfir-venv/bin/python -c "import sys; sys.path = [p for p in sys.path if \"/bin\" not in p]; from analyzeMFT import main; sys.exit(main())" "$@"
-AMFT_WRAP
-# Wrap analyzeMFT.py to avoid circular import when /bin is on sys.path
-printf '#!/usr/bin/env bash\nexec /opt/uv-tools/dfir-venv/bin/python -c '\''import sys; sys.path = [p for p in sys.path if "/bin" not in p]; from analyzeMFT import main; sys.exit(main())'\'' "$@"\n' > /usr/local/bin/analyzeMFT.py
-chmod 0755 /usr/local/bin/analyzeMFT.py
-ln -sf /usr/local/bin/analyzeMFT.py /usr/local/bin/analyzemft
+# Wrap analyzeMFT.py in /usr/bin to avoid circular import when /bin is on sys.path
+printf '#!/usr/bin/env bash\nexec /opt/uv-tools/dfir-venv/bin/python -c '\''import sys; sys.path = [p for p in sys.path if "/bin" not in p]; from analyzeMFT import main; sys.exit(main())'\'' "$@"\n' > /usr/bin/analyzeMFT.py
+chmod 0755 /usr/bin/analyzeMFT.py
+ln -sf /usr/bin/analyzeMFT.py /usr/bin/analyzemft
 
 echo "============================================================"
 echo "[8/11] Installing Autopsy into /opt/autopsy (via /var/tmp)"
 echo "============================================================"
-AUTOPSY_URL=$(get_gh_asset "sleuthkit/autopsy" 'autopsy-.-linux.zip$|autopsy-[0-9.]+.zip$')
+AUTOPSY_URL=$(get_gh_asset "sleuthkit/autopsy" 'autopsy-.*-linux\.zip$|autopsy-[0-9.]+\.zip$')
 if [ -n "$AUTOPSY_URL" ]; then
+
 echo " -> Downloading $AUTOPSY_URL"
 wget -q --show-progress "$AUTOPSY_URL" -O /var/tmp/autopsy.zip
 rm -rf /opt/autopsy
@@ -294,8 +274,7 @@ cd /opt/autopsy
 chmod +x unix_setup.sh bin/autopsy
 ./unix_setup.sh || echo "[!] Note: Check JNI library symlink if SleuthKit versions differ."
 cd /
-
-ln -sf /opt/autopsy/bin/autopsy /usr/local/bin/autopsy
+ln -sf /opt/autopsy/bin/autopsy /usr/bin/autopsy
 cat << 'AUTOPSY_DESKTOP' > /usr/share/applications/autopsy.desktop
 [Desktop Entry]
 Name=Autopsy
@@ -346,13 +325,8 @@ rm -f "$TOOL_ZIP"
 
 TOOL_DLL=$(find "${EZ_DIR}/${tool}" -type f -iname "${tool}.dll" | head -n 1)
 if [ -n "$TOOL_DLL" ]; then
-cat << EZ_WRAP > "/usr/local/bin/${tool}"
-#!/usr/bin/env bash
-export DOTNET_ROOT="${DOTNET_ROOT}"
-export DOTNET_ROLL_FORWARD="Major"
-exec dotnet "${TOOL_DLL}" "$@"
-EZ_WRAP
-chmod 0755 "/usr/local/bin/${tool}"
+printf '#!/usr/bin/env bash\nexport DOTNET_ROOT="%s"\nexport DOTNET_ROLL_FORWARD="Major"\nexec dotnet "%s" "$@"\n' "$DOTNET_ROOT" "$TOOL_DLL" > "/usr/bin/${tool}"
+chmod 0755 "/usr/bin/${tool}"
 fi
 else
 echo "[!] Warning: Could not download ${tool}.zip"
@@ -375,8 +349,6 @@ echo "[10/11] Installing RegRipper 3.0 & Parse::Win32Registry (/opt/regripper)"
 echo "============================================================"
 rm -rf /opt/regripper
 git clone --depth 1 "https://${GH_HOST}/keydet89/RegRipper3.0.git" /opt/regripper
-
-# Bundle Parse::Win32Registry directly into /opt/regripper/Parse
 P32_URL=$(curl -sL "https://${API_CPAN}/v1/download_url/Parse::Win32Registry" | jq -r ".download_url")
 if [ -n "$P32_URL" ] && [ "$P32_URL" != "null" ]; then
 wget -q "$P32_URL" -O /var/tmp/p32.tar.gz
@@ -390,7 +362,7 @@ grep -q 'use lib "/opt/regripper";' /opt/regripper/rip.pl || sed -i '1a use lib 
 sed -i 's|my $plugindir = File::Spec->catfile("plugins");|my $plugindir = "/opt/regripper/plugins";|g' /opt/regripper/rip.pl || true
 chmod 0755 /opt/regripper/rip.pl
 chmod -R a+rX /opt/regripper
-ln -sf /opt/regripper/rip.pl /usr/local/bin/rip.pl
+ln -sf /opt/regripper/rip.pl /usr/bin/rip.pl
 
 echo "============================================================"
 echo "[11/11] Installing Offline CyberChef (/opt/cyberchef)"
@@ -404,14 +376,13 @@ rm -f /var/tmp/cyberchef.zip
 CC_HTML=$(find /opt/cyberchef -maxdepth 2 -name "CyberChef*.html" | head -n 1)
 if [ -n "$CC_HTML" ]; then
 cp "$CC_HTML" /opt/cyberchef/cyberchef.html
-printf '#!/usr/bin/env bash\nexec firefox /opt/cyberchef/cyberchef.html "$@"\n' > /usr/local/bin/cyberchef
-chmod 0755 /usr/local/bin/cyberchef
-
+printf '#!/usr/bin/env bash\nexec firefox /opt/cyberchef/cyberchef.html "$@"\n' > /usr/bin/cyberchef
+chmod 0755 /usr/bin/cyberchef
 cat << 'CC_DESKTOP' > /usr/share/applications/cyberchef.desktop
 [Desktop Entry]
 Name=CyberChef
 Comment=Offline Data Decoding and Forensic Analysis Tool
-Exec=/usr/local/bin/cyberchef
+Exec=/usr/bin/cyberchef
 Icon=applications-internet
 Terminal=false
 Type=Application
@@ -422,7 +393,8 @@ fi
 
 # Finalize permissions, desktop database, and DNF cache
 
-chown -R root:root /opt /usr/local/bin
+chown -R root:root /opt
 update-desktop-database /usr/share/applications/ || true
 dnf clean all
+sync
 echo "[+] Master DFIR Template (tpl-dfir) build complete!"
