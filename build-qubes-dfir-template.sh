@@ -274,6 +274,8 @@ cat << 'AMFT_WRAP' > /usr/local/bin/analyzeMFT.py
 #!/usr/bin/env bash
 exec /opt/uv-tools/dfir-venv/bin/python -c "import sys; sys.path = [p for p in sys.path if \"/bin\" not in p]; from analyzeMFT import main; sys.exit(main())" "$@"
 AMFT_WRAP
+# Wrap analyzeMFT.py to avoid circular import when /bin is on sys.path
+printf '#!/usr/bin/env bash\nexec /opt/uv-tools/dfir-venv/bin/python -c '\''import sys; sys.path = [p for p in sys.path if "/bin" not in p]; from analyzeMFT import main; sys.exit(main())'\'' "$@"\n' > /usr/local/bin/analyzeMFT.py
 chmod 0755 /usr/local/bin/analyzeMFT.py
 ln -sf /usr/local/bin/analyzeMFT.py /usr/local/bin/analyzemft
 
@@ -308,6 +310,7 @@ AUTOPSY_DESKTOP
 else
 echo "[!] Warning: Could not resolve Autopsy Linux ZIP release."
 fi
+
 echo "============================================================"
 echo "[9/11] Installing Eric Zimmerman's .NET Tools (/opt/ez-tools)"
 echo "============================================================"
