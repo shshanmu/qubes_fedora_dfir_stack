@@ -1,15 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Temporary expand /tmp
-
-TMP_SIZE=$(df -B1 --output=size /tmp | tail -n 1)
-LIMIT=$((2 * 1024 * 1024 * 1024)) # 2 GiB in bytes
-
-if [ "$TMP_SIZE" -le "$LIMIT" ]; then
-    sudo mount -o remount,size=4G /tmp
-fi
-
 # ==============================================================================
 # Qubes OS Fedora 45 GNOME DFIR Template Master Build Script (tpl-dfir)
 # ==============================================================================
@@ -50,6 +41,14 @@ get_gh_asset() {
         fi
     fi
 }
+
+# Temporary expand /tmp
+TMP_SIZE=$(df -B1 --output=size /tmp | tail -n 1)
+LIMIT=$((2 * 1024 * 1024 * 1024)) # 2 GiB in bytes
+
+if [ "$TMP_SIZE" -le "$LIMIT" ]; then
+    sudo mount -o remount,size=4G /tmp
+fi
 
 echo "============================================================"
 echo "[1/11] Debloating Fedora 45 GNOME Desktop Apps"
