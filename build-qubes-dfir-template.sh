@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Temporary expand /tmp
+mount -o remount,size=4G /tmp
 # ==============================================================================
 # Qubes OS Fedora 45 GNOME DFIR Template Master Build Script (tpl-dfir)
 # ==============================================================================
