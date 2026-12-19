@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ==============================================================================
-# Qubes OS DFIR Template (tpl-dfir) Update Script
+# Qubes OS DIFR Template (tpl-difr) Update Script
 # ==============================================================================
 
 # 1. Route all network traffic through the Qubes Template UpdateProxy
@@ -13,7 +13,7 @@ export HTTPS_PROXY="http://127.0.0.1:8082"
 
 export UV_PYTHON_INSTALL_DIR="/opt/uv-python"
 export UV_PYTHON_DOWNLOADS="automatic"
-DFIR_VENV="/opt/uv-tools/dfir-venv"
+DIFR_VENV="/opt/uv-tools/difr-venv"
 
 # Assemble hostnames dynamically to prevent URL mangling
 GH_HOST="github."
@@ -50,10 +50,10 @@ echo "============================================================"
 dnf upgrade -y --refresh
 
 echo "============================================================"
-echo "[2/7] Updating Isolated Python 3.12 DFIR Environment (/opt/uv-tools)"
+echo "[2/7] Updating Isolated Python 3.12 DIFR Environment (/opt/uv-tools)"
 echo "============================================================"
-if [ -d "$DFIR_VENV" ]; then
-    uv pip install --python "${DFIR_VENV}/bin/python" --upgrade \
+if [ -d "$DIFR_VENV" ]; then
+    uv pip install --python "${DIFR_VENV}/bin/python" --upgrade \
         plaso \
         volatility3 \
         dissect \
@@ -68,23 +68,23 @@ if [ -d "$DFIR_VENV" ]; then
 
     # Refresh /usr/bin symlinks in case new entrypoints were added
     for bin in vol target-query rdump olevba capa floss; do
-        [ -f "${DFIR_VENV}/bin/${bin}" ] && ln -sf "${DFIR_VENV}/bin/${bin}" "/usr/bin/${bin}"
+        [ -f "${DIFR_VENV}/bin/${bin}" ] && ln -sf "${DIFR_VENV}/bin/${bin}" "/usr/bin/${bin}"
     done
 
     for pair in "log2timeline:log2timeline.py" "psort:psort.py" "pinfo:pinfo.py" "image_export:image_export.py"; do
         src="${pair%%:*}"
         dst="${pair##*:}"
-        found=$(find "${DFIR_VENV}/bin" -maxdepth 1 -type f \( -iname "${src}" -o -iname "${dst}" \) | head -n 1 || true)
+        found=$(find "${DIFR_VENV}/bin" -maxdepth 1 -type f \( -iname "${src}" -o -iname "${dst}" \) | head -n 1 || true)
         if [ -n "$found" ]; then
             ln -sf "$found" "/usr/bin/${dst}"
             ln -sf "$found" "/usr/bin/${src}"
         fi
     done
 
-    for b in "${DFIR_VENV}"/bin/regipy-*; do
+    for b in "${DIFR_VENV}"/bin/regipy-*; do
         [ -f "$b" ] && ln -sf "$b" "/usr/bin/$(basename "$b")"
     done
-    [ -f "${DFIR_VENV}/bin/regipy-plugins-run" ] && ln -sf "${DFIR_VENV}/bin/regipy-plugins-run" /usr/bin/regipy-parse
+    [ -f "${DIFR_VENV}/bin/regipy-plugins-run" ] && ln -sf "${DIFR_VENV}/bin/regipy-plugins-run" /usr/bin/regipy-parse
 fi
 
 echo "============================================================"
@@ -214,4 +214,4 @@ update-desktop-database /usr/share/applications/ || true
 dnf clean all
 sync
 
-echo "[+] DFIR Template (tpl-dfir) update complete! Shut down with 'sudo poweroff'."
+echo "[+] DIFR Template (tpl-difr) update complete! Shut down with 'sudo poweroff'."
