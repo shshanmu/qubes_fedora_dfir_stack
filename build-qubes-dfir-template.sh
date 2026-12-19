@@ -1,5 +1,5 @@
 # ==============================================================================
-# Qubes OS Fedora 45 GNOME DIFR Template Master Build Script (tpl-DIFR)
+# Qubes OS Fedora 45 GNOME DFIR Template Master Build Script (tpl-DFIR)
 # ==============================================================================
 # Note on Qubes OS Filesystem Layout:
 #   /usr and /opt reside on root.img (persistent & inherited by all AppVMs).
@@ -16,7 +16,7 @@ export HTTPS_PROXY="http://127.0.0.1:8082"
 # Put uv Python installations globally in /opt
 export UV_PYTHON_INSTALL_DIR="/opt/uv-python"
 export UV_PYTHON_DOWNLOADS="automatic"
-DIFR_VENV="/opt/uv-tools/difr-venv"
+DFIR_VENV="/opt/uv-tools/dfir-venv"
 
 # Assemble hostnames dynamically to prevent URL mangling
 GH_HOST="github."
@@ -131,7 +131,7 @@ cat << 'UDEV_EOF' > /etc/udev/rules.d/99-qubes-forensic-ro.rules
 SUBSYSTEM=="block", KERNEL=="xvd[e-z]*|sd[a-z]*", ATTR{ro}="1", RUN+="/usr/sbin/blockdev --setro /dev/%k"
 UDEV_EOF
 
-cat << 'TMPFILES_EOF' > /etc/tmpfiles.d/difr-mounts.conf
+cat << 'TMPFILES_EOF' > /etc/tmpfiles.d/dfir-mounts.conf
 d /mnt/raw 0755 root root -
 d /mnt/ewf 0755 root root -
 d /mnt/aff 0755 root root -
@@ -139,10 +139,10 @@ d /mnt/bde 0755 root root -
 d /mnt/vss 0755 root root -
 d /mnt/fs  0755 root root -
 TMPFILES_EOF
-systemd-tmpfiles --create /etc/tmpfiles.d/difr-mounts.conf
+systemd-tmpfiles --create /etc/tmpfiles.d/dfir-mounts.conf
 
 echo "============================================================"
-echo "[4/11] Installing Native Fedora 45 DIFR & Build Packages"
+echo "[4/11] Installing Native Fedora 45 DFIR & Build Packages"
 echo "============================================================"
 dnf upgrade -y
 dnf install -y --skip-unavailable \
@@ -207,14 +207,14 @@ done
 ldconfig
 
 echo "============================================================"
-echo "[7/11] Creating Isolated Python 3.12 DIFR Environment (/opt/uv-tools)"
+echo "[7/11] Creating Isolated Python 3.12 DFIR Environment (/opt/uv-tools)"
 echo "============================================================"
 mkdir -p /opt/uv-tools
-rm -rf "$DIFR_VENV"
+rm -rf "$DFIR_VENV"
 uv python install 3.12
-uv venv --python 3.12 "$DIFR_VENV"
+uv venv --python 3.12 "$DFIR_VENV"
 
-uv pip install --python "${DIFR_VENV}/bin/python" --upgrade \
+uv pip install --python "${DFIR_VENV}/bin/python" --upgrade \
     plaso \
     volatility3 \
     dissect \
@@ -227,10 +227,10 @@ uv pip install --python "${DIFR_VENV}/bin/python" --upgrade \
 
 chmod -R a+rX /opt/uv-tools /opt/uv-python
 
-# Symlink standard Python DIFR CLI tools into /usr/bin
+# Symlink standard Python DFIR CLI tools into /usr/bin
 for bin in vol target-query rdump olevba capa floss; do
-    if [ -f "${DIFR_VENV}/bin/${bin}" ]; then
-        ln -sf "${DIFR_VENV}/bin/${bin}" "/usr/bin/${bin}"
+    if [ -f "${DFIR_VENV}/bin/${bin}" ]; then
+        ln -sf "${DFIR_VENV}/bin/${bin}" "/usr/bin/${bin}"
     fi
 done
 
@@ -238,7 +238,7 @@ done
 for pair in "log2timeline:log2timeline.py" "psort:psort.py" "pinfo:pinfo.py" "image_export:image_export.py"; do
     src="${pair%%:*}"
     dst="${pair##*:}"
-    found=$(find "${DIFR_VENV}/bin" -maxdepth 1 -type f \( -iname "${src}" -o -iname "${dst}" \) | head -n 1 || true)
+    found=$(find "${DFIR_VENV}/bin" -maxdepth 1 -type f \( -iname "${src}" -o -iname "${dst}" \) | head -n 1 || true)
     if [ -n "$found" ]; then
         ln -sf "$found" "/usr/bin/${dst}"
         ln -sf "$found" "/usr/bin/${src}"
@@ -246,15 +246,15 @@ for pair in "log2timeline:log2timeline.py" "psort:psort.py" "pinfo:pinfo.py" "im
 done
 
 # Symlink Regipy entrypoints into /usr/bin & alias regipy-parse
-for b in "${DIFR_VENV}"/bin/regipy-*; do
+for b in "${DFIR_VENV}"/bin/regipy-*; do
     [ -f "$b" ] && ln -sf "$b" "/usr/bin/$(basename "$b")"
 done
-if [ -f "${DIFR_VENV}/bin/regipy-plugins-run" ]; then
-    ln -sf "${DIFR_VENV}/bin/regipy-plugins-run" /usr/bin/regipy-parse
+if [ -f "${DFIR_VENV}/bin/regipy-plugins-run" ]; then
+    ln -sf "${DFIR_VENV}/bin/regipy-plugins-run" /usr/bin/regipy-parse
 fi
 
 # Wrap analyzeMFT.py in /usr/bin to avoid circular import when /bin is on sys.path
-printf '#!/usr/bin/env bash\nexec /opt/uv-tools/difr-venv/bin/python -c '\''import sys; sys.path = [p for p in sys.path if "/bin" not in p]; from analyzeMFT import main; sys.exit(main())'\'' "$@"\n' > /usr/bin/analyzeMFT.py
+printf '#!/usr/bin/env bash\nexec /opt/uv-tools/dfir-venv/bin/python -c '\''import sys; sys.path = [p for p in sys.path if "/bin" not in p]; from analyzeMFT import main; sys.exit(main())'\'' "$@"\n' > /usr/bin/analyzeMFT.py
 chmod 0755 /usr/bin/analyzeMFT.py
 ln -sf /usr/bin/analyzeMFT.py /usr/bin/analyzemft
 
@@ -397,4 +397,4 @@ chown -R root:root /opt
 update-desktop-database /usr/share/applications/ || true
 dnf clean all
 sync
-echo "[+] Master DIFR Template (tpl-difr) build complete!"
+echo "[+] Master DFIR Template (tpl-dfir) build complete!"
