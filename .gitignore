@@ -1,0 +1,22 @@
+# Generated audit & inventory reports (keep sample reports in docs/ if desired)
+dfir-template-inventory.md
+*-inventory.md
+*-delta-report.md
+
+# Temporary downloads, archives, and build logs
+*.log
+*.tmp
+*.bak
+*.zip
+*.tar.gz
+*.tgz
+*.rpm
+*.AppImage
+
+# Editor & OS metadata
+*~
+.*.swp
+.*.swo
+.DS_Store
+.vscode/
+.idea/
