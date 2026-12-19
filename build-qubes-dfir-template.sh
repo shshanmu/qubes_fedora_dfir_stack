@@ -286,7 +286,7 @@ echo " -> Downloading $AUTOPSY_URL"
 wget -q --show-progress "$AUTOPSY_URL" -O /var/tmp/autopsy.zip
 rm -rf /opt/autopsy
 unzip -q /var/tmp/autopsy.zip -d /opt/
-mv /opt/autopsy- /opt/autopsy
+mv /opt/autopsy-* /opt/autopsy
 rm -f /var/tmp/autopsy.zip
 cd /opt/autopsy
 chmod +x unix_setup.sh bin/autopsy
