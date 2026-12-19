@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -u
 
-REPORT="dfir-template-inventory.md"
+REPORT="difr-template-inventory.md"
 PASS=0
 FAIL=0
 INVENTORY_ROWS=()
@@ -29,7 +29,7 @@ check_tool() {
     case "$check_type" in
         cmd)  command -v "$target" >/dev/null 2>&1 && found=1 ;;
         path) [ -e "$target" ] && found=1 ;;
-        py)   /opt/uv-tools/dfir-venv/bin/python -c "import $target" >/dev/null 2>&1 && found=1 ;;
+        py)   /opt/uv-tools/difr-venv/bin/python -c "import $target" >/dev/null 2>&1 && found=1 ;;
     esac
 
     if [ "$found" -eq 1 ]; then
@@ -69,7 +69,7 @@ check_control "GNOME file indexer masked (localsearch-3)" "systemctl is-enabled 
 check_control "PackageKit disabled/masked" "systemctl is-enabled packagekit.service 2>/dev/null | grep -qE 'masked|not-found'"
 
 echo -e "\n============================================================"
-echo " 2. Auditing DFIR Toolstack & Collecting Software Versions"
+echo " 2. Auditing DIFR Toolstack & Collecting Software Versions"
 echo "============================================================"
 
 # --- Image Mounting, Carving & Disk Forensics ---
@@ -86,14 +86,14 @@ check_tool "Disk & Image Forensics" "dc3dd" "cmd" "dc3dd" "dc3dd --version"
 check_tool "Disk & Image Forensics" "Foremost" "cmd" "foremost" "foremost -V"
 check_tool "Disk & Image Forensics" "qemu-img" "cmd" "qemu-img" "qemu-img --version"
 
-# --- Timeline, Memory & Python DFIR (Isolated 3.12) ---
+# --- Timeline, Memory & Python DIFR (Isolated 3.12) ---
 check_tool "Timeline & Memory" "Plaso (log2timeline.py)" "cmd" "log2timeline.py" "log2timeline.py --version"
 check_tool "Timeline & Memory" "Plaso (psort.py)" "cmd" "psort.py" "psort.py --version"
 check_tool "Timeline & Memory" "Volatility 3" "cmd" "vol" "vol --version"
 check_tool "Timeline & Memory" "Dissect (target-query)" "cmd" "target-query" "target-query --version"
 check_tool "Timeline & Memory" "Regipy (regipy-parse)" "cmd" "regipy-parse" "regipy-parse --help | head -n 1"
 check_tool "Timeline & Memory" "analyzeMFT" "cmd" "analyzeMFT.py" "analyzeMFT.py --version"
-check_tool "Timeline & Memory" "dfVFS" "py" "dfvfs" "/opt/uv-tools/dfir-venv/bin/python -c 'import dfvfs; print(dfvfs.__version__)'"
+check_tool "Timeline & Memory" "dfVFS" "py" "dfvfs" "/opt/uv-tools/difr-venv/bin/python -c 'import dfvfs; print(dfvfs.__version__)'"
 
 # --- Eric Zimmerman .NET Tools ---
 for ez in EvtxECmd MFTECmd RECmd PECmd LECmd JLECmd AmcacheParser AppCompatCacheParser RBCmd SBECmd SQLECmd SumECmd WxTCmd; do
@@ -124,12 +124,12 @@ check_tool "Artifacts & Triage" "tcpdump" "cmd" "tcpdump" "tcpdump --version"
 OS_INFO=$(grep PRETTY_NAME /etc/os-release | cut -d'"' -f2)
 KERNEL_VER=$(uname -r)
 PY_SYS_VER=$(python3 --version)
-PY_VENV_VER=$(/opt/uv-tools/dfir-venv/bin/python --version 2>/dev/null || echo "Not installed")
+PY_VENV_VER=$(/opt/uv-tools/difr-venv/bin/python --version 2>/dev/null || echo "Not installed")
 JAVA_VER=$(java -version 2>&1 | head -n 1)
 DOTNET_VER=$(dotnet --version 2>/dev/null || echo "Not installed")
 
 cat << REPORT_EOF > "$REPORT"
-# Qubes DFIR Template (\`$(hostname)\`) — System Inventory & Audit
+# Qubes DIFR Template (\`$(hostname)\`) — System Inventory & Audit
 Generated on: $(date -u +"%Y-%m-%d %H:%M UTC")
 
 ## Audit Summary
@@ -143,7 +143,7 @@ Generated on: $(date -u +"%Y-%m-%d %H:%M UTC")
 | **OS Release** | $OS_INFO |
 | **Kernel** | \`$KERNEL_VER\` |
 | **System Python** | $PY_SYS_VER |
-| **Isolated DFIR Python** | $PY_VENV_VER (\`/opt/uv-tools/dfir-venv\`) |
+| **Isolated DIFR Python** | $PY_VENV_VER (\`/opt/uv-tools/difr-venv\`) |
 | **Java Runtime** | $JAVA_VER |
 | **.NET Runtime/SDK** | $DOTNET_VER |
 | **Root Volume Usage** | $(df -h / | awk 'NR==2 {print $3 " used / " $2 " total (" $5 ")"}') |
@@ -154,7 +154,7 @@ Generated on: $(date -u +"%Y-%m-%d %H:%M UTC")
 | :--- | :--- |
 $(printf "%s\n" "${SECURITY_ROWS[@]}")
 
-## DFIR Tool Inventory
+## DIFR Tool Inventory
 
 | Category | Tool | Command / Path | Installed Version |
 | :--- | :--- | :--- | :--- |
